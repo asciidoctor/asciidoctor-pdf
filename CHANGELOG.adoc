@@ -62,6 +62,7 @@ Bug Fixes::
 * honor locale (from lang attribute) when sorting entries in index
 * don't include duplicate see also terms in index
 * restore the transformation stack when rendering SVG images; fixes interactions between SVGs with gradients (#2671)
+* sort capitalized index terms ahead of non-capitalized index terms
 
 Compliance::
 

@@ -148,10 +148,8 @@ module Asciidoctor
       end
 
       def <=> other
-        if IndexTermCategory === self
+        if IndexTermCategory === self || (verdict = @name.casecmp other.name) == 0
           @name <=> other.name
-        elsif (verdict = @name.casecmp other.name) == 0
-          other.name <=> @name
         elsif (defined? ::ICU::Collation) && (!@name.ascii_only? || !other.name.ascii_only?)
           (::ICU::Collation::Collator.new @locale).compare @name, other.name
         else
