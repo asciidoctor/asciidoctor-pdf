@@ -33,7 +33,9 @@ module Asciidoctor::PDF::FormattedText
         # NOTE: prawn-svg messes with the cursor; use float to workaround
         pdf.float do
           pdf.character_spacing(data[:actual_character_spacing]) { image_obj.draw }
-          image_obj.document.warnings.each {|img_warning| logger.warn %(problem encountered in image: #{data[:image_path]}; #{img_warning}) }
+          pdf.log_svg_issues image_obj.document.issues, data[:image_path]
+        rescue
+          logger.warn %(could not embed image: #{data[:image_path]}; #{$!.message})
         end
       else
         pdf.embed_image image_obj, data[:image_info], at: [image_left, image_top], width: data[:image_width], height: data[:image_height]

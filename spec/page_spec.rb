@@ -1456,7 +1456,7 @@ describe 'Asciidoctor::PDF::Converter - Page' do
           END
 
           (expect to_file).to visually_match 'page-background-image-svg-with-image-disabled.pdf'
-        end).to log_message severity: :WARN, message: '~No handler available for this URL scheme'
+        end).to log_message severity: :WARN, message: '~web requests are disabled'
       end
     end
 
@@ -1469,7 +1469,7 @@ describe 'Asciidoctor::PDF::Converter - Page' do
         This page has a background image that is rather loud.
         END
         (expect to_file).to visually_match 'page-background-image-svg-scale-up.pdf'
-      end).to log_message severity: :WARN, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar')
+      end).to log_message severity: :DEBUG, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar'), using_log_level: :DEBUG
     end
 
     it 'should read local image relative to SVG', visual: true do

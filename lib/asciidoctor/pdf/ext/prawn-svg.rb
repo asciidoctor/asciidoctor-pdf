@@ -1,18 +1,14 @@
 # frozen_string_literal: true
 
-# suppress warning about use of pattern matching in prawn-svg
-if Warning[:experimental] && (RUBY_VERSION.start_with? '2.')
-  Warning[:experimental] = false
+# suppress warning about use of pattern matching in prawn-svg and warning from addressable about unsupported Ruby version
+if (Gem::Version.new RUBY_VERSION) < (Gem::Version.new '3.3.0')
+  warning_categories = [:deprecated, :experimental].select {|it| Warning[it] }
+  warning_categories.each {|it| Warning[it] = false }
   require 'prawn-svg'
-  Warning[:experimental] = true
+  warning_categories.each {|it| Warning[it] = true }
 else
   require 'prawn-svg'
 end
 require_relative 'prawn-svg/calculators/document_sizing'
-require_relative 'prawn-svg/elements/image'
-require_relative 'prawn-svg/loaders/data'
-require_relative 'prawn-svg/loaders/file'
-require_relative 'prawn-svg/loaders/web'
-require_relative 'prawn-svg/url_loader'
 # NOTE: disable system fonts since they're non-portable
-Prawn::SVG::Interface.font_path.clear
+Prawn::SVG::FontRegistry.font_path.clear

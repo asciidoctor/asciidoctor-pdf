@@ -1039,6 +1039,30 @@ describe 'Asciidoctor::PDF::Converter - Image' do
       end
     end
 
+    it 'should not allow image path in SVG to reference file outside of jail unless safe mode is unsafe' do
+      with_tmp_file '.png', tmpdir: Dir.tmpdir do |outside_image|
+        outside_image.close
+        FileUtils.cp (fixture_file 'tux.png'), (outside_image_path = outside_image.path)
+        svg_data = <<~END
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="50">
+        <image xlink:href="../fixtures/tux.png" width="50" height="50"/>
+        <image xlink:href="#{outside_image_path}" x="50" width="50" height="50"/>
+        </svg>
+        END
+        with_tmp_file '.svg', contents: svg_data do |tmp_file|
+          image_path = tmp_file.path
+          (expect do
+            pdf = to_pdf %(image::#{image_path}[])
+            (expect get_images pdf, 1).to have_size 1
+          end).to log_message severity: :WARN, message: %(~problem encountered in image: #{image_path}; Error retrieving URL #{outside_image_path}: file path is not inside the root path of #{Dir.pwd})
+          (expect do
+            pdf = to_pdf %(image::#{image_path}[]), safe: :unsafe
+            (expect get_images pdf, 1).to have_size 2
+          end).not_to log_message
+        end
+      end
+    end
+
     it 'should embed GIF image if prawn-gmagick is available', if: (defined? GMagick::Image) do
       pdf = to_pdf 'image::svg-with-gif-image.svg[]', analyze: :image
       (expect pdf.images).to have_size 1
@@ -1169,7 +1193,7 @@ describe 'Asciidoctor::PDF::Converter - Image' do
       end
     end
 
-    it 'should pass SVG warnings in main document to logger' do
+    it 'should pass SVG issues in main document to logger' do
       { '::' => [48.24, 605.89], ':' => [48.24, 605.14] }.each do |macro_delim, point|
         [true, false].each do |in_block|
           (expect do
@@ -1181,8 +1205,35 @@ describe 'Asciidoctor::PDF::Converter - Image' do
             (expect rect[:point]).to eql point
             (expect rect[:width]).to eql 200.0
             (expect rect[:height]).to eql 200.0
-          end).to log_message severity: :WARN, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar')
+          end).to log_message severity: :DEBUG, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar'), using_log_level: :DEBUG
         end
+      end
+    end
+
+    it 'should limit work required to render SVG unless safe mode is unsafe' do
+      svg_data = <<~END
+      <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="20" height="20">
+      #{'<image xlink:href="../fixtures/tux.png" width="10" height="10"/>' * 1001}
+      </svg>
+      END
+      with_tmp_file '.svg', contents: svg_data do |tmp_file|
+        image_path = tmp_file.path
+        input = <<~END
+        Inline image:#{image_path}[] here.
+
+        image::#{image_path}[]
+        END
+        (expect do
+          pdf = to_pdf input
+          (expect get_images pdf, 1).to be_empty
+        end).to log_messages [
+          { severity: :WARN, message: %(could not embed image: #{image_path}; The SVG needs too much work to render; see the :max_work option) },
+          { severity: :WARN, message: %(could not embed image: #{image_path}; The SVG needs too much work to render; see the :max_work option) },
+        ]
+        (expect do
+          pdf = to_pdf input, safe: :unsafe
+          (expect get_images pdf, 1).not_to be_empty
+        end).not_to log_message
       end
     end
 
