@@ -45,6 +45,7 @@ module Asciidoctor
         tip: { name: 'far-lightbulb', stroke_color: '111111' },
         warning: { name: 'fas-exclamation-triangle', stroke_color: 'BF6900' },
       }.transform_values {|val| val.merge size: 36 }
+      SvgWarnIssueCategories = { invalid: true, resource: true }
       TextAlignmentNames = { 'justify' => true, 'left' => true, 'center' => true, 'right' => true }
       IndentableTextAlignments = { justify: true, left: true }
       TextAlignmentRoles = { 'text-justify' => true, 'text-left' => true, 'text-center' => true, 'text-right' => true }
@@ -1024,19 +1025,10 @@ module Asciidoctor
                     if (::Asciidoctor::Image.format icon_path) == 'svg'
                       begin
                         svg_obj = ::Prawn::SVG::Interface.new (::File.read icon_path, mode: 'r:UTF-8'), self,
-                          position: label_text_align,
-                          vposition: label_valign,
-                          width: icon_width,
-                          height: label_height,
-                          fallback_font_name: fallback_svg_font_name,
-                          enable_web_requests: allow_uri_read ? (method :load_open_uri).to_proc : false,
-                          enable_file_requests_with_root: { base: (::File.dirname icon_path), root: @jail_dir },
-                          cache_images: cache_uri
+                          ((svg_options ::File.dirname icon_path).merge position: label_text_align, vposition: label_valign, width: icon_width, height: label_height)
                         svg_obj.resize height: label_height if svg_obj.document.sizing.output_height > label_height
                         svg_obj.draw
-                        svg_obj.document.warnings.each do |icon_warning|
-                          log :warn, %(problem encountered in image: #{icon_path}; #{icon_warning})
-                        end unless scratch?
+                        log_svg_issues svg_obj.document.issues, icon_path
                       rescue
                         log :warn, %(could not embed admonition icon image: #{icon_path}; #{$!.message})
                         icons = nil
@@ -1877,17 +1869,12 @@ module Asciidoctor
             if image_format == 'svg'
               if ::Asciidoctor::Image::Base64Encoded === image_path
                 svg_data = image_path.unpack1 'm'
-                file_request_root = false
+                svg_base_dir = nil
               else
                 svg_data = ::File.read image_path, mode: 'r:UTF-8'
-                file_request_root = { base: (::File.dirname image_path), root: @jail_dir }
+                svg_base_dir = ::File.dirname image_path
               end
-              svg_obj = ::Prawn::SVG::Interface.new svg_data, self,
-                width: width,
-                fallback_font_name: fallback_svg_font_name,
-                enable_web_requests: allow_uri_read ? (method :load_open_uri).to_proc : false,
-                enable_file_requests_with_root: file_request_root,
-                cache_images: cache_uri
+              svg_obj = ::Prawn::SVG::Interface.new svg_data, self, ((svg_options svg_base_dir).merge width: width)
               rendered_w = (svg_size = svg_obj.document.sizing).output_width
               if scale
                 svg_size = svg_obj.resize width: (rendered_w = [available_w, rendered_w * scale].min)
@@ -1916,9 +1903,7 @@ module Asciidoctor
               end
               svg_obj.options[:at] = [left, (image_cursor = cursor)]
               svg_obj.draw # NOTE: cursor advances automatically
-              svg_obj.document.warnings.each do |img_warning|
-                log :warn, %(problem encountered in image: #{image_path}; #{img_warning})
-              end unless scratch?
+              log_svg_issues svg_obj.document.issues, image_path
               draw_image_border image_cursor, rendered_w, rendered_h, alignment unless pinned || (node.role? && (node.has_role? 'noborder'))
               if (link = node.attr 'link')
                 add_link_to_image link, { width: rendered_w, height: rendered_h }, position: alignment, y: image_y
@@ -3605,7 +3590,13 @@ module Asciidoctor
                     fill_bounds trim_bg_color if trim_bg_color
                     # NOTE: must draw line before image or SVG will cause border to disappear
                     stroke_horizontal_rule trim_styles[:border_color], line_width: trim_border_width, line_style: trim_styles[:border_style], at: (periphery == :header ? bounds.height : 0) if trim_border_width > 0
-                    image trim_bg_image[side][0], ({ position: :center, vposition: :center }.merge trim_bg_image[side][1]) if trim_bg_image
+                    if trim_bg_image
+                      begin
+                        image trim_bg_image[side][0], ({ position: :center, vposition: :center }.merge trim_bg_image[side][1])
+                      rescue
+                        log :warn, %(could not embed #{periphery} background image: #{trim_bg_image[side][0]}; #{$!.message})
+                      end
+                    end
                   end
                 end
               end
@@ -4137,7 +4128,7 @@ module Asciidoctor
       def intrinsic_image_dimensions path, format
         if format == 'svg'
           # NOTE: prawn-svg automatically converts intrinsic width and height to pt
-          img_obj = ::Prawn::SVG::Interface.new (::File.read path, mode: 'r:UTF-8'), self, enable_web_requests: false
+          img_obj = ::Prawn::SVG::Interface.new (::File.read path, mode: 'r:UTF-8'), self, (svg_options.merge web_requests: false)
           img_size = img_obj.document.sizing
           { width: img_size.output_width, height: img_size.output_height }
         else
@@ -4158,6 +4149,15 @@ module Asciidoctor
       # Sends the specified message to the log unless this method is called from the scratch document
       def log severity, message = nil, &block
         logger.send severity, message, &block unless scratch?
+      end
+
+      # NOTE: only warn about issues that indicate the SVG or a resource it references is broken; prawn-svg categorizes
+      # an embedded image it can't read as unsupported, so match on its message to warn about that too
+      def log_svg_issues issues, image_path
+        issues.each do |issue|
+          severity = (SvgWarnIssueCategories[issue.category] || (issue.message.start_with? 'Unsupported image type')) ? :warn : :debug
+          log severity, %(problem encountered in image: #{image_path}; #{issue.message})
+        end
       end
 
       # Insert a margin at the specified side if the cursor is not at the top of
@@ -4361,13 +4361,7 @@ module Asciidoctor
 
       def resolve_image_options image_path, image_format, image_attrs, opts = {}
         if image_format == 'svg'
-          image_opts = {
-            enable_file_requests_with_root: { base: (::File.dirname image_path), root: @jail_dir },
-            enable_web_requests: allow_uri_read ? (method :load_open_uri).to_proc : false,
-            cache_images: cache_uri,
-            fallback_font_name: fallback_svg_font_name,
-            format: 'svg',
-          }
+          image_opts = (svg_options ::File.dirname image_path).merge format: 'svg'
         else
           image_opts = {}
         end
@@ -4538,7 +4532,11 @@ module Asciidoctor
             next if page.imported_page?
             unless stamps.include? (stamp_name = %(foreground-image-#{page.layout}))
               create_stamp stamp_name do
-                canvas { image fg_image[0], ({ position: :center, vposition: :center }.merge fg_image[1]) }
+                canvas do
+                  image fg_image[0], ({ position: :center, vposition: :center }.merge fg_image[1])
+                rescue
+                  log :warn, %(could not embed page foreground image: #{fg_image[0]}; #{$!.message})
+                end
               end
               stamps << stamp_name
             end
@@ -4586,6 +4584,45 @@ module Asciidoctor
 
       def supports_float_wrapping? node
         node.context == :paragraph
+      end
+
+      # NOTE: resolve relative paths from the SVG's directory; if the jail is set, only allow files inside it
+      def svg_file_requests base_dir
+        if @jail_dir
+          # NOTE: no file can be inside a jail that doesn't exist
+          return false unless ::File.directory? @jail_dir
+          jail = ::Prawn::SVG::Requests::File.new @jail_dir
+          proc {|path| jail.call ::File.expand_path path, base_dir }
+        else
+          proc do |path|
+            ::File.binread (path = ::File.expand_path path, base_dir)
+          rescue ::Errno::ENOENT
+            raise ::Prawn::SVG::Requests::Error, %(File #{path} does not exist)
+          rescue ::SystemCallError
+            raise ::Prawn::SVG::Requests::Error, $!.message
+          end
+        end
+      end
+
+      def svg_options base_dir = nil
+        opts = {
+          fallback_font_name: fallback_svg_font_name,
+          web_requests: svg_web_requests,
+          file_requests: base_dir ? (svg_file_requests base_dir) : false,
+        }
+        opts[:cache_requests] = false unless @cache_uri
+        # NOTE: no work limit if safe mode is unsafe
+        opts[:max_work] = false unless @jail_dir
+        opts
+      end
+
+      def svg_web_requests
+        return false unless allow_uri_read
+        proc do |uri|
+          load_open_uri.open_uri(uri, 'rb', &:read)
+        rescue
+          raise ::Prawn::SVG::Requests::Error, $!.message
+        end
       end
 
       def theme_fill_and_stroke_block category, extent, opts = {}

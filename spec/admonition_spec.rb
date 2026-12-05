@@ -655,7 +655,7 @@ describe 'Asciidoctor::PDF::Converter - Admonition' do
         # NOTE: width and height of rectangle match what's defined in SVG
         (expect pdf.rectangles[0][:width]).to eql 200.0
         (expect pdf.rectangles[0][:height]).to eql 200.0
-      end).to log_message severity: :WARN, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar')
+      end).to log_message severity: :DEBUG, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar'), using_log_level: :DEBUG
     end
 
     it 'should not warn if SVG icon specified by icon attribute in scratch document has errors' do
@@ -676,7 +676,7 @@ describe 'Asciidoctor::PDF::Converter - Admonition' do
         # NOTE: width and height of rectangle match what's defined in SVG
         (expect pdf.rectangles[0][:width]).to eql 200.0
         (expect pdf.rectangles[0][:height]).to eql 200.0
-      end).to log_message severity: :WARN, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar')
+      end).to log_message severity: :DEBUG, message: %(~problem encountered in image: #{fixture_file 'faulty.svg'}; Unknown tag 'foobar'), using_log_level: :DEBUG
     end
 
     it 'should warn and fall back to admonition label if SVG icon cannot be found' do

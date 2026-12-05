@@ -2,7 +2,7 @@
 
 module Warning
   module Processor
-    def warn str
+    def warn str, **opts
       super unless str.start_with?(*Gem.path)
     end
   end
