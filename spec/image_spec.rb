@@ -1237,7 +1237,7 @@ describe 'Asciidoctor::PDF::Converter - Image' do
           (expect do
             pdf = to_pdf %(image::#{image_path}[]), safe: :unsafe
             (expect get_images pdf, 1).to have_size 2
-          end).not_to log_message
+          end).to not_log_message
         end
       end
     end
