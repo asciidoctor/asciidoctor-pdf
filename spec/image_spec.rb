@@ -1277,6 +1277,30 @@ describe 'Asciidoctor::PDF::Converter - Image' do
         (expect to_file).to visually_match 'image-block-svg-with-local-svg.pdf'
       end).not_to log_message
     end
+
+    it 'should not allow image path in SVG to reference file outside of jail unless safe mode is unsafe' do
+      with_tmp_file '.png', tmpdir: Dir.tmpdir do |outside_image|
+        outside_image.close
+        FileUtils.cp (fixture_file 'tux.png'), (outside_image_path = outside_image.path)
+        svg_data = <<~END
+        <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="50">
+        <image xlink:href="../fixtures/tux.png" width="50" height="50"/>
+        <image xlink:href="#{outside_image_path}" x="50" width="50" height="50"/>
+        </svg>
+        END
+        with_tmp_file '.svg', contents: svg_data do |tmp_file|
+          image_path = tmp_file.path
+          (expect do
+            pdf = to_pdf %(image::#{image_path}[])
+            (expect get_images pdf, 1).to have_size 1
+          end).to log_message severity: :WARN, message: %(~problem encountered in image: #{image_path}; Error retrieving URL #{outside_image_path}: file path points to location outside of jail #{Dir.pwd})
+          (expect do
+            pdf = to_pdf %(image::#{image_path}[]), safe: :unsafe
+            (expect get_images pdf, 1).to have_size 2
+          end).not_to log_message
+        end
+      end
+    end
   end
 
   context 'Raster' do
