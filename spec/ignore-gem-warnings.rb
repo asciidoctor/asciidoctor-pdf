@@ -3,7 +3,9 @@
 module Warning
   module Processor
     def warn str, **kwargs
-      super unless str.start_with?(*Gem.path)
+      return if str.start_with?(*Gem.path)
+      return super str if kwargs.empty?
+      super
     end
   end
 
