@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # suppress warning about deprecated features or support from dependencies
-if Warning[:deprecated]
+if (Warning.respond_to? :[]) && Warning[:deprecated]
   Warning[:deprecated] = false
   require 'prawn-svg'
   Warning[:deprecated] = true
