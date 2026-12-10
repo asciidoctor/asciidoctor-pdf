@@ -1,6 +1,13 @@
 # frozen_string_literal: true
 
-require 'prawn-svg'
+# suppress warning about deprecated features or support from dependencies
+if Warning[:deprecated]
+  Warning[:deprecated] = false
+  require 'prawn-svg'
+  Warning[:deprecated] = true
+else
+  require 'prawn-svg'
+end
 require_relative 'prawn-svg/calculators/document_sizing'
 require_relative 'prawn-svg/elements/image'
 require_relative 'prawn-svg/elements/use'
