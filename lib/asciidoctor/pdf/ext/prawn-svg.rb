@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-# suppress warning about use of pattern matching in prawn-svg
-if Warning[:experimental] && (RUBY_VERSION.start_with? '2.')
-  Warning[:experimental] = false
+# suppress messages from prawn-svg and its dependencies
+[Warning[:deprecated], Warning[:experimental]].tap do |deprecated, experimental|
+  Warning[:deprecated] = Warning[:experimental] = false
   require 'prawn-svg'
-  Warning[:experimental] = true
-else
-  require 'prawn-svg'
+ensure
+  Warning[:deprecated] = deprecated
+  Warning[:experimental] = experimental
 end
 require_relative 'prawn-svg/calculators/document_sizing'
 require_relative 'prawn-svg/elements/image'
