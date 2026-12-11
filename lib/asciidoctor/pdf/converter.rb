@@ -139,12 +139,13 @@ module Asciidoctor
         @label = :primary
         @tmp_files = {}
         @initial_instance_variables = [:@initial_instance_variables] + instance_variables
+        @cache_uri = false
         if (doc = opts[:document])
           # NOTE: enabling data-uri forces Asciidoctor Diagram to produce absolute image paths
           doc.attributes['data-uri'] = (doc.instance_variable_get :@attribute_overrides)['data-uri'] = ''
           # NOTE: pre-initialize some instance variables for resolving inline images before conversion starts
           @allow_uri_read = doc.attr? 'allow-uri-read'
-          @cache_uri = doc.attr? 'cache-uri'
+          @cache_uri = {} if doc.attr? 'cache-uri'
           @jail_dir = doc.safe < ::Asciidoctor::SafeMode::SAFE ? nil : doc.base_dir
         end
       end
@@ -375,7 +376,7 @@ module Asciidoctor
         register_fonts theme.font_catalog, ((doc.attr 'pdf-fontsdir')&.sub '{docdir}', (doc.attr 'docdir')) || (theme.__dir__ == ThemeLoader::ThemesDir ? 'GEM_FONTS_DIR' : %(#{theme.__dir__};GEM_FONTS_DIR))
         renderer.min_version (@pdf_version = PDFVersions[doc.attr 'pdf-version'])
         @allow_uri_read = doc.attr? 'allow-uri-read'
-        @cache_uri = doc.attr? 'cache-uri'
+        @cache_uri ||= {} if doc.attr? 'cache-uri'
         @jail_dir = doc.safe < ::Asciidoctor::SafeMode::SAFE ? nil : doc.base_dir
         @media ||= doc.attr 'media', 'screen'
         case doc.attr 'pdf-folio-placement', (@media == 'prepress' ? 'physical' : 'virtual')
@@ -1028,10 +1029,11 @@ module Asciidoctor
                           vposition: label_valign,
                           width: icon_width,
                           height: label_height,
+                          cache_requests: cache_uri,
                           fallback_font_name: fallback_svg_font_name,
-                          enable_web_requests: allow_uri_read ? (method :load_open_uri).to_proc : false,
-                          enable_file_requests_with_root: { base: (::File.dirname icon_path), root: @jail_dir },
-                          cache_images: cache_uri
+                          file_requests: { base: (::File.dirname icon_path), root: @jail_dir },
+                          max_work: false,
+                          web_requests: allow_uri_read && (method :svg_web_request).to_proc
                         svg_obj.resize height: label_height if svg_obj.document.sizing.output_height > label_height
                         svg_obj.draw
                         svg_obj.document.warnings.each do |icon_warning|
@@ -1884,10 +1886,11 @@ module Asciidoctor
               end
               svg_obj = ::Prawn::SVG::Interface.new svg_data, self,
                 width: width,
+                cache_requests: cache_uri,
                 fallback_font_name: fallback_svg_font_name,
-                enable_web_requests: allow_uri_read ? (method :load_open_uri).to_proc : false,
-                enable_file_requests_with_root: file_request_root,
-                cache_images: cache_uri
+                file_requests: file_request_root,
+                max_work: false,
+                web_requests: allow_uri_read && (method :svg_web_request).to_proc
               rendered_w = (svg_size = svg_obj.document.sizing).output_width
               if scale
                 svg_size = svg_obj.resize width: (rendered_w = [available_w, rendered_w * scale].min)
@@ -4137,7 +4140,7 @@ module Asciidoctor
       def intrinsic_image_dimensions path, format
         if format == 'svg'
           # NOTE: prawn-svg automatically converts intrinsic width and height to pt
-          img_obj = ::Prawn::SVG::Interface.new (::File.read path, mode: 'r:UTF-8'), self, enable_web_requests: false
+          img_obj = ::Prawn::SVG::Interface.new (::File.read path, mode: 'r:UTF-8'), self, web_requests: false
           img_size = img_obj.document.sizing
           { width: img_size.output_width, height: img_size.output_height }
         else
@@ -4362,11 +4365,12 @@ module Asciidoctor
       def resolve_image_options image_path, image_format, image_attrs, opts = {}
         if image_format == 'svg'
           image_opts = {
-            enable_file_requests_with_root: { base: (::File.dirname image_path), root: @jail_dir },
-            enable_web_requests: allow_uri_read ? (method :load_open_uri).to_proc : false,
-            cache_images: cache_uri,
+            cache_requests: cache_uri,
             fallback_font_name: fallback_svg_font_name,
             format: 'svg',
+            file_requests: { base: (::File.dirname image_path), root: @jail_dir },
+            max_work: false,
+            web_requests: allow_uri_read && (method :svg_web_request).to_proc,
           }
         else
           image_opts = {}
@@ -5230,6 +5234,12 @@ module Asciidoctor
           @cache_uri = false
         end
         ::OpenURI
+      end
+
+      def svg_web_request uri
+        load_open_uri.open_uri uri, 'rb', &:read
+      rescue
+        raise ::Prawn::SVG::Requests::Error, $!.message
       end
 
       def on_image_error _reason, node, target, opts

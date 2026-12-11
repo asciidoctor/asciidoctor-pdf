@@ -1,22 +1,21 @@
 # frozen_string_literal: true
 
 Prawn::SVG::Loaders::File.prepend (Module.new do
-  attr_reader :jail_path
-
-  def initialize root_path
-    if Hash === root_path
-      @jail_path = root_path[:root]
-      root_path = root_path[:base]
-      super
-    else
-      super
-      @jail_path = self.root_path
+  def initialize file_requests
+    if Hash === file_requests
+      @jail_path = file_requests[:root]
+      @root_path = file_requests[:base]
+      file_requests = (File.method :binread).to_proc
     end
+    super
   end
 
-  def assert_valid_path! path
-    if jail_path && !(path.start_with? %(#{jail_path}#{File::SEPARATOR}))
-      raise Prawn::SVG::UrlLoader::Error, %(file path points to location outside of jail #{jail_path})
+  def perform_request path
+    path = File.join '.', path if path.start_with? '~'
+    path = File.expand_path path, @root_path
+    if @jail_path && !(path.start_with? %(#{@jail_path}#{File::SEPARATOR}))
+      raise Prawn::SVG::UrlLoader::Error, %(file path points to location outside of jail #{@jail_path})
     end
+    super
   end
 end)

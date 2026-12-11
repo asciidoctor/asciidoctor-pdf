@@ -2221,6 +2221,20 @@ describe 'Asciidoctor::PDF::Converter - Image' do
           OpenURI::Cache.invalidate image_url
         end
       end
+
+      it 'should cache web request for remote image in SVG' do
+        pdf = with_local_webserver do |base_url, thr|
+          result = with_svg_with_remote_image %(#{base_url}/logo.png) do |image_path|
+            to_pdf <<~END, attribute_overrides: { 'allow-uri-read' => '', 'cache-uri' => '' }
+            A sign of a good writer: image:#{image_path}[pdfwidth=1.27cm] image:#{image_path}[pdfwidth=1.27cm]
+            END
+          end
+          (expect thr[:requests]).to have_size 1
+          result
+        end
+        images = get_images pdf, 1
+        (expect images).to have_size 2
+      end
     end)
   end
 
