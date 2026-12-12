@@ -21,7 +21,11 @@ gem 'prawn-gmagick', ENV['PRAWN_GMAGICK_VERSION'], require: false if (ENV.key? '
 gem 'pygments.rb', ENV['PYGMENTS_VERSION'], require: false if ENV.key? 'PYGMENTS_VERSION'
 gem 'rghost', ENV['RGHOST_VERSION'], require: false if ENV.key? 'RGHOST_VERSION'
 # Asciidoctor PDF supports Rouge >= 2 (verified in CI build using 2.0.0)
-gem 'rouge', (ENV.fetch 'ROUGE_VERSION', %(~> #{RUBY_ENGINE == 'jruby' ? '3' : '4'}.0)), require: false unless ENV['ROUGE_VERSION'] == 'false'
+unless ENV['ROUGE_VERSION'] == false
+  gem 'rouge', (rouge_version = ENV.fetch 'ROUGE_VERSION', %(~> #{RUBY_ENGINE == 'jruby' ? '3.0' : '4.0'})), require: false
+  # strscan 3.1.9 breaks StringScanner#get_byte behavior, which impacts Asciidoctor core
+  gem 'strscan', '3.1.8' if rouge_version === '~> 5.1.0'
+end
 gem 'text-hyphen', require: false
 
 group :docs do
