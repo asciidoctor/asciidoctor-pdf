@@ -353,9 +353,11 @@ module RSpec::ExampleHelpers
     end
   end
 
-  def with_svg_with_remote_image
-    refname = 'main' if ((refname = %(v#{Asciidoctor::PDF::VERSION})).count '[a-z]') > 0
-    image_url = "https://cdn.jsdelivr.net/gh/asciidoctor/asciidoctor-pdf@#{refname}/spec/fixtures/logo.png"
+  def with_svg_with_remote_image image_url = nil
+    unless image_url
+      refname = 'main' if ((refname = %(v#{Asciidoctor::PDF::VERSION})).count '[a-z]') > 0
+      image_url = "https://cdn.jsdelivr.net/gh/asciidoctor/asciidoctor-pdf@#{refname}/spec/fixtures/logo.png"
+    end
     svg_data = <<~END
     <svg width="1cm" height="1cm" version="1.1" viewBox="0 0 5 5" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
     <image x="0" y="0" width="5" height="5" xlink:href="#{image_url}"/>

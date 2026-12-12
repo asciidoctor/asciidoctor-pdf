@@ -8,7 +8,8 @@ module Asciidoctor
         # FIXME: handle case when SVG is an IO object
         if ::String === file
           if ((opts = opts.merge).delete :format) == 'svg' || (file.downcase.end_with? '.svg')
-            opts[:enable_web_requests] = (respond_to? :allow_uri_read) ? allow_uri_read : false unless opts.key? :enable_web_requests
+            opts.delete :alt
+            opts[:web_requests] = (respond_to? :allow_uri_read) ? allow_uri_read : false unless opts.key? :web_requests
             if (fit = opts.delete :fit) && !(opts[:width] || opts[:height])
               image_info = svg (::File.read file, mode: 'r:UTF-8'), opts do |svg_doc|
                 # NOTE: fit to specified width, then reduce size if height exceeds bounds

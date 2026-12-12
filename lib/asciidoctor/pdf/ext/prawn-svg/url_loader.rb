@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
 Prawn::SVG::UrlLoader.prepend (Module.new do
-  def initialize enable_cache: false, enable_web: true, enable_file_with_root: nil
-    @url_cache = {}
-    @enable_cache = enable_cache
+  def initialize cache: {}, file_requests: false, web_requests: false
+    @cache = cache ? (Hash === cache ? cache : {}) : false
+    @failures = {}
     loaders = []
     loaders << Prawn::SVG::Loaders::Data.new
-    loaders << (Prawn::SVG::Loaders::Web.new enable_web) if enable_web
-    loaders << (Prawn::SVG::Loaders::File.new enable_file_with_root) if enable_file_with_root
+    loaders << (Prawn::SVG::Loaders::File.new file_requests) if file_requests
+    loaders << (Prawn::SVG::Loaders::Web.new web_requests) if web_requests
     @loaders = loaders
   end
 end)
