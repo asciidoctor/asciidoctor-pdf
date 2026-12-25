@@ -34,6 +34,7 @@
 [#limitations]
 == Known limitations
 
+* Safe mode jail is not strictly enforced, regardless of safe mode.
 * All decimal and hexadecimal character references are supported (e.g., `\&#169;`).
 However, the converter only processes a restricted set of named entities.
 The recognized named entities are as follows: amp, apos, gt, lt, nbsp, and quot (e.g., `\&apos;`). 

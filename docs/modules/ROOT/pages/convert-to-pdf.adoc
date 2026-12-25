@@ -76,6 +76,12 @@ The script first requires the *asciidoctor-pdf* gem (equivalent to `-r asciidoct
 Then it invokes Asciidoctor with the safe mode set to unsafe (equivalent to the `asciidoctor` command) and the backend to `pdf` (equivalent to `-b pdf`).
 You can run this script using the `ruby` command.
 
+IMPORTANT: Asciidoctor PDF does not enforce the safe mode jail, regardless of safe mode.
+That functionality is designed primarily for the built-in HTML converter.
+While the jail is enforced in some areas, that's just a side effect of shared code from Asciidoctor.
+Asciidoctor PDF involves the use of a lot more files, including theme and font files, and enforcing the safe mode jail would just create unnecessary complexity.
+When using Asciidoctor PDF, you will typically set the `unsafe` mode and just ensure the runtime container is isolated.
+
 When the script completes, you should see the file [.path]_basic-example.pdf_ in the current directory.
 You can use the typical set of API options to customize where this file is written.
 
